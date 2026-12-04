@@ -39,6 +39,9 @@ let settings = loadSettings();
 let favorites = loadFavorites();
 let progress = loadProgress();
 
+/** 首页真题列表分类：单词 | 语法 */
+let homeExamTab = "单词";
+
 let route = parseHash();
 let study = null;
 let toastTimer = null;
@@ -55,12 +58,25 @@ let swipeGesture = null;
 /** 再听一遍：双击间隔检测 */
 let lastReplayTapAt = 0;
 
+function normalizeCategory(cat) {
+  return cat === "语法" ? "语法" : "单词";
+}
+
 function parseHash() {
   const raw = location.hash.replace(/^#/, "") || "/";
   const parts = raw.split("/").filter(Boolean);
   if (parts[0] === "settings") return { name: "settings", from: parts[1] || "home" };
   if (parts[0] === "study") {
-    return { name: "study", mode: parts[1] || "all", setId: parts[2] || "" };
+    const mode = parts[1] || "all";
+    if (mode === "set") {
+      return { name: "study", mode: "set", setId: parts[2] || "", category: "" };
+    }
+    return {
+      name: "study",
+      mode,
+      setId: "",
+      category: normalizeCategory(parts[2] || homeExamTab || "单词"),
+    };
   }
   return { name: "home" };
 }
@@ -71,8 +87,22 @@ function navigate(hash) {
 
 function allWords() {
   return data.sets.flatMap((s) =>
-    (s.words || []).map((w) => ({ ...w, setId: s.id, setTitle: s.title })),
+    (s.words || []).map((w) => ({
+      ...w,
+      setId: s.id,
+      setTitle: s.title,
+      category: s.category || "单词",
+    })),
   );
+}
+
+function wordsOfCategory(category) {
+  const cat = normalizeCategory(category);
+  return allWords().filter((w) => normalizeCategory(w.category) === cat);
+}
+
+function favoriteWordsOfCategory(category) {
+  return wordsOfCategory(category).filter((w) => favorites.has(w.id));
 }
 
 function getSet(id) {
@@ -384,7 +414,7 @@ function startKeepAliveFallback() {
     canvas.height = 2;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      ctx.fillStyle = "#0c1118";
+      ctx.fillStyle = "#0a0a0a";
       ctx.fillRect(0, 0, 2, 2);
     }
     const stream = canvas.captureStream?.(1);
@@ -620,34 +650,52 @@ function toggleFavorite(id) {
 
 function buildStudyList(routeObj) {
   if (routeObj.mode === "favorites") {
-    return filterWords(allWords().filter((w) => favorites.has(w.id)));
+    return filterWords(favoriteWordsOfCategory(routeObj.category || "单词"));
   }
   if (routeObj.mode === "set") {
     const set = getSet(routeObj.setId);
-    return filterWords((set?.words || []).map((w) => ({ ...w, setId: set.id, setTitle: set.title })));
+    return filterWords(
+      (set?.words || []).map((w) => ({
+        ...w,
+        setId: set.id,
+        setTitle: set.title,
+        category: set.category || "单词",
+      })),
+    );
   }
-  return filterWords(allWords());
+  return filterWords(wordsOfCategory(routeObj.category || "单词"));
 }
 
 function studyTitle(routeObj) {
-  if (routeObj.mode === "favorites") return "收藏单词";
-  if (routeObj.mode === "all") return "所有单词";
+  const cat = normalizeCategory(routeObj.category || "单词");
+  if (routeObj.mode === "favorites") return cat === "语法" ? "收藏语法" : "收藏单词";
+  if (routeObj.mode === "all") return cat === "语法" ? "所有语法" : "所有单词";
   return getSet(routeObj.setId)?.title || "题库单词";
 }
 
 function settingsBackHash() {
   const from = route.from || "home";
   if (from === "home") return "#/";
-  if (from === "study-all") return "#/study/all";
-  if (from === "study-favorites") return "#/study/favorites";
+  if (from.startsWith("study-all-")) {
+    return `#/study/all/${normalizeCategory(from.slice("study-all-".length))}`;
+  }
+  if (from === "study-all") return `#/study/all/${normalizeCategory(homeExamTab)}`;
+  if (from.startsWith("study-favorites-")) {
+    return `#/study/favorites/${normalizeCategory(from.slice("study-favorites-".length))}`;
+  }
+  if (from === "study-favorites") return `#/study/favorites/${normalizeCategory(homeExamTab)}`;
   if (from.startsWith("study-set-")) return `#/study/set/${from.slice("study-set-".length)}`;
   return "#/";
 }
 
 function settingsGoHash() {
   if (route.name !== "study") return "#/settings/home";
-  if (route.mode === "all") return "#/settings/study-all";
-  if (route.mode === "favorites") return "#/settings/study-favorites";
+  if (route.mode === "all") {
+    return `#/settings/study-all-${normalizeCategory(route.category || homeExamTab)}`;
+  }
+  if (route.mode === "favorites") {
+    return `#/settings/study-favorites-${normalizeCategory(route.category || homeExamTab)}`;
+  }
   if (route.mode === "set") return `#/settings/study-set-${route.setId}`;
   return "#/settings/home";
 }
@@ -655,7 +703,11 @@ function settingsGoHash() {
 function ensureStudy() {
   const list = buildStudyList(route);
   const key =
-    route.mode === "set" ? `set:${route.setId}` : route.mode === "favorites" ? "favorites" : "all";
+    route.mode === "set"
+      ? `set:${route.setId}`
+      : route.mode === "favorites"
+        ? `favorites:${normalizeCategory(route.category || "单词")}`
+        : `all:${normalizeCategory(route.category || "单词")}`;
   const startIndex =
     route.mode === "set" && progress[route.setId] != null
       ? Math.min(progress[route.setId], Math.max(0, list.length - 1))
@@ -692,36 +744,44 @@ function setListItemHtml(s) {
             <div class="title">${s.title}</div>
             <div class="sub">${count} ${unit} · ${s.level || "N2"}${cont}</div>
           </div>
-          <span class="chip">开始</span>
+          <span class="chip chip-go">开始</span>
         </button>`;
 }
 
 function renderHome() {
-  const total = allWords().length;
-  const favCount = favorites.size;
-  const groups = [
+  const tabs = [
     { key: "单词", title: "真题单词" },
     { key: "语法", title: "真题语法" },
   ];
-  const used = new Set();
-  const sections = groups
-    .map((g) => {
-      const sets = data.sets.filter((s) => (s.category || "单词") === g.key);
-      sets.forEach((s) => used.add(s.id));
-      return { ...g, sets };
-    })
-    .filter((g) => g.sets.length);
-  const rest = data.sets.filter((s) => !used.has(s.id));
-  if (rest.length) sections.push({ key: "other", title: "其他", sets: rest });
-
-  const listsHtml = sections.length
-    ? sections
-        .map(
-          (g) => `
-      <h3 class="section-label">${g.title}</h3>
-      <div class="list">${g.sets.map(setListItemHtml).join("")}</div>`,
-        )
-        .join("")
+  const available = tabs.filter((t) =>
+    data.sets.some((s) => (s.category || "单词") === t.key),
+  );
+  if (available.length && !available.some((t) => t.key === homeExamTab)) {
+    homeExamTab = available[0].key;
+  }
+  const cat = normalizeCategory(homeExamTab);
+  const catWords = wordsOfCategory(cat);
+  const favList = favoriteWordsOfCategory(cat);
+  const total = catWords.length;
+  const favCount = favList.length;
+  const unit = cat === "语法" ? "条" : "个";
+  const favLabel = cat === "语法" ? "收藏语法" : "收藏单词";
+  const allLabel = cat === "语法" ? "所有语法" : "所有单词";
+  const activeSets = data.sets.filter((s) => (s.category || "单词") === cat);
+  const tabsHtml = available.length
+    ? `<nav class="exam-tabs" aria-label="真题分类">
+        ${available
+          .map(
+            (t) => `
+          <button type="button" class="exam-tab ${
+            t.key === homeExamTab ? "active" : ""
+          }" data-home-tab="${t.key}">${t.title}</button>`,
+          )
+          .join("")}
+      </nav>`
+    : "";
+  const listHtml = activeSets.length
+    ? `<div class="list">${activeSets.map(setListItemHtml).join("")}</div>`
     : `<div class="empty">暂无词库</div>`;
 
   root.innerHTML = `
@@ -735,17 +795,18 @@ function renderHome() {
       </div>
       ${homeVoiceTipHtml()}
       <div class="hero-actions">
-        <button class="hero-card" data-go="#/study/favorites">
-          <div class="label">收藏单词</div>
-          <div class="meta">${favCount} 个收藏</div>
+        <button class="hero-card" data-go="#/study/favorites/${cat}">
+          <div class="label">${favLabel}</div>
+          <div class="meta">${favCount} ${unit}收藏</div>
         </button>
-        <button class="hero-card primary" data-go="#/study/all">
-          <div class="label">所有单词</div>
+        <button class="hero-card primary" data-go="#/study/all/${cat}">
+          <div class="label">${allLabel}</div>
           <div class="meta">已抽取 ${total} 条</div>
         </button>
       </div>
       <h2 class="section-title">真题列表</h2>
-      ${listsHtml}
+      ${tabsHtml}
+      ${listHtml}
     </div>`;
 }
 
@@ -764,7 +825,11 @@ function renderStudy() {
           <button class="icon-btn" data-go="${settingsHash}" aria-label="设置">${iconGear()}</button>
         </div>
         <div class="empty">
-          ${route.mode === "favorites" ? "还没有收藏，去真题里点收藏吧" : "当前筛选下没有词条"}
+          ${
+            route.mode === "favorites"
+              ? `还没有收藏${normalizeCategory(route.category) === "语法" ? "语法" : "单词"}，去真题里点收藏吧`
+              : "当前筛选下没有词条"
+          }
           <br/>
           <button class="btn primary" data-go="#/">回首页</button>
         </div>
@@ -1031,12 +1096,36 @@ function setupStudySwipeOnce() {
     const dist = Math.max(g.maxDist, Math.hypot(dx, dy));
 
     // 未达滑动阈值：当作点按。pointercapture 常把随后 click 打到 #swipeZone，
-    // 遮罩收不到，所以在起点用 elementFromPoint 主动揭开。
+    // 遮罩/收藏等收不到，所以在起点用 elementFromPoint 主动处理。
     if (dist < SWIPE_MIN) {
       const top = document.elementFromPoint(g.x0, g.y0);
-      const unmaskEl = top?.closest?.("[data-unmask]");
+      if (!top) return;
+      const unmaskEl = top.closest?.("[data-unmask]");
       if (unmaskEl && applyUnmask(unmaskEl)) {
         suppressClickUntil = Date.now() + 400;
+        return;
+      }
+      const zoneBtn = top.closest?.("#swipeZone button");
+      if (zoneBtn?.id === "favBtn" && study?.list[study.index]) {
+        suppressClickUntil = Date.now() + 400;
+        unlockUiAudio();
+        toggleFavorite(study.list[study.index].id);
+        return;
+      }
+      if (zoneBtn?.id === "autoBtn") {
+        suppressClickUntil = Date.now() + 400;
+        unlockTTSFromGesture();
+        toggleAuto();
+        return;
+      }
+      const playZh = top.closest?.("[data-play-zh]");
+      if (playZh && study?.list[study.index] && !playZh.querySelector(".mask")) {
+        const text = study.list[study.index].meaning || "";
+        if (text) {
+          suppressClickUntil = Date.now() + 400;
+          unlockTTSFromGesture();
+          speakChineseText(text, settings);
+        }
       }
       return;
     }
@@ -1289,6 +1378,16 @@ document.addEventListener("click", (e) => {
     if (!text) return;
     unlockTTSFromGesture();
     speakChineseText(text, settings);
+    return;
+  }
+
+  const homeTab = e.target.closest("[data-home-tab]");
+  if (homeTab) {
+    const next = homeTab.getAttribute("data-home-tab");
+    if (next && next !== homeExamTab) {
+      homeExamTab = next;
+      render();
+    }
     return;
   }
 
