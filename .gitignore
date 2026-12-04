@@ -1,0 +1,23 @@
+.DS_Store
+*.log
+.env
+.env.*
+.venv/
+__pycache__/
+node_modules/
+.idea/
+.vscode/
+
+# OCR 扫描页与临时抽取（含真题图像，不入库）
+docs/ocr/
+docs/raw-*.txt
+docs/**/*.png
+docs/**/*.jpg
+
+# Python / 本地工具缓存
+*.pyc
+.pytest_cache/
+
+# 在线表格导出缓存（可随时 --download 再拉）
+data/raw/sheets/*.csv
+data/raw/sheets/need_enrich.json

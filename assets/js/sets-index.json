@@ -1,0 +1,85 @@
+{
+  "sets": [
+    {
+      "id": "2026-07-n2-words",
+      "title": "2026年7月真题单词",
+      "level": "N2",
+      "path": "2026-07-n2-words/words.json",
+      "metaPath": "2026-07-n2-words/meta.json",
+      "count": 42
+    },
+    {
+      "id": "2026-07-n2-grammar",
+      "title": "2026年7月真题语法",
+      "level": "N2",
+      "path": "2026-07-n2-grammar/words.json",
+      "metaPath": "2026-07-n2-grammar/meta.json",
+      "count": 11
+    },
+    {
+      "id": "2025-12-n2-grammar",
+      "title": "2025年12月真题语法",
+      "level": "N2",
+      "path": "2025-12-n2-grammar/words.json",
+      "metaPath": "2025-12-n2-grammar/meta.json",
+      "count": 16
+    },
+    {
+      "id": "2025-12-n2-words",
+      "title": "2025年12月真题单词",
+      "level": "N2",
+      "path": "2025-12-n2-words/words.json",
+      "metaPath": "2025-12-n2-words/meta.json",
+      "count": 104
+    },
+    {
+      "id": "2025-07-n2-grammar",
+      "title": "2025年7月真题语法",
+      "level": "N2",
+      "path": "2025-07-n2-grammar/words.json",
+      "metaPath": "2025-07-n2-grammar/meta.json",
+      "count": 21
+    },
+    {
+      "id": "2025-07-n2-words",
+      "title": "2025年7月真题单词",
+      "level": "N2",
+      "path": "2025-07-n2-words/words.json",
+      "metaPath": "2025-07-n2-words/meta.json",
+      "count": 56
+    },
+    {
+      "id": "2024-12-n2-words",
+      "title": "2024年12月真题单词",
+      "level": "N2",
+      "path": "2024-12-n2-words/words.json",
+      "metaPath": "2024-12-n2-words/meta.json",
+      "count": 101
+    },
+    {
+      "id": "2024-12-n2-grammar",
+      "title": "2024年12月真题语法",
+      "level": "N2",
+      "path": "2024-12-n2-grammar/words.json",
+      "metaPath": "2024-12-n2-grammar/meta.json",
+      "count": 13
+    },
+    {
+      "id": "2024-07-n2-words",
+      "title": "2024年7月真题单词",
+      "level": "N2",
+      "path": "2024-07-n2-words/words.json",
+      "metaPath": "2024-07-n2-words/meta.json",
+      "count": 54
+    },
+    {
+      "id": "2024-07-n2-grammar",
+      "title": "2024年7月真题语法",
+      "level": "N2",
+      "path": "2024-07-n2-grammar/words.json",
+      "metaPath": "2024-07-n2-grammar/meta.json",
+      "count": 28
+    }
+  ],
+  "allWordsDefinition": "所有已导入并完成抽取的词条合集（当前 = 上表各套合并）"
+}
