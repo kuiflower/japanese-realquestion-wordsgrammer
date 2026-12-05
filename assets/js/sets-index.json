@@ -79,6 +79,14 @@
       "path": "2024-07-n2-grammar/words.json",
       "metaPath": "2024-07-n2-grammar/meta.json",
       "count": 28
+    },
+    {
+      "id": "other-n2-words",
+      "title": "其他单词",
+      "level": "N2",
+      "path": "other-n2-words/words.json",
+      "metaPath": "other-n2-words/meta.json",
+      "count": 72
     }
   ],
   "allWordsDefinition": "所有已导入并完成抽取的词条合集（当前 = 上表各套合并）"

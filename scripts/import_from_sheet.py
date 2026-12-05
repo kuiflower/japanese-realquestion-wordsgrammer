@@ -23,6 +23,13 @@ TABS = {
 }
 
 DATE_RE = re.compile(r"^(\d{4})[.\-/年](\d{1,2})\s*月?$")
+OTHER_HEADERS = {"其他", "其它", "other"}
+# special non-date columns → (exam_key used in set_id, display title stem, sort key)
+SPECIAL_COLUMNS = {
+    "其他": ("other", "其他", "0000-00"),
+    "其它": ("other", "其他", "0000-00"),
+    "other": ("other", "其他", "0000-00"),
+}
 TABLE_ORIG = re.compile(r"表格原文写作「([^」]+)」")
 # 表格里常见「用心(ようじん)」「たたない(経つ)」
 WORD_KANA = re.compile(
@@ -56,14 +63,32 @@ def clean_meaning(s: str) -> str:
     return s
 
 
-def parse_exam(header: str) -> str | None:
+def parse_column_key(header: str) -> tuple[str, str, str] | None:
+    """Return (set_key, title_label, exam_date_sort) or None."""
     h = nf(header)
     if not h:
         return None
+    if h.casefold() in {k.casefold() for k in SPECIAL_COLUMNS}:
+        # normalize via exact / casefold match
+        for k, v in SPECIAL_COLUMNS.items():
+            if h.casefold() == k.casefold():
+                return v
     m = DATE_RE.match(h)
     if not m:
         return None
-    return f"{m.group(1)}-{int(m.group(2)):02d}"
+    exam = f"{m.group(1)}-{int(m.group(2)):02d}"
+    return exam, exam, exam
+
+
+def parse_exam(header: str) -> str | None:
+    """Backward-compatible: dated columns only (legacy helpers)."""
+    info = parse_column_key(header)
+    if not info:
+        return None
+    set_key, _title, exam_date = info
+    if set_key == "other":
+        return "other"
+    return exam_date
 
 
 def read_csv(path: Path) -> list[list[str]]:
@@ -180,15 +205,19 @@ def merge_entries(
     return merged, stats
 
 
-def extract_words_columns(rows: list[list[str]]) -> dict[str, list[tuple[str, str, str]]]:
+def extract_words_columns(
+    rows: list[list[str]],
+) -> dict[str, tuple[str, str, list[tuple[str, str, str]]]]:
+    """Return set_key → (title_label, exam_date_sort, items)."""
     if not rows:
         return {}
     headers = rows[0]
-    out: dict[str, list[tuple[str, str, str]]] = {}
+    out: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {}
     for col, h in enumerate(headers):
-        exam = parse_exam(h)
-        if not exam:
+        info = parse_column_key(h)
+        if not info:
             continue
+        set_key, title_label, exam_date = info
         items: list[tuple[str, str, str]] = []
         seen: set[str] = set()
         for row in rows[1:]:
@@ -205,22 +234,23 @@ def extract_words_columns(rows: list[list[str]]) -> dict[str, list[tuple[str, st
                 continue
             seen.add(k)
             items.append((w, "", kana))
-        out[exam] = items
+        out[set_key] = (title_label, exam_date, items)
     return out
 
 
 def extract_grammar_columns(
     rows: list[list[str]],
-) -> dict[str, list[tuple[str, str, str]]]:
+) -> dict[str, tuple[str, str, list[tuple[str, str, str]]]]:
     """Date header on word col; adjacent empty-header col holds Chinese gloss."""
     if not rows:
         return {}
     headers = rows[0]
-    out: dict[str, list[tuple[str, str, str]]] = {}
+    out: dict[str, tuple[str, str, list[tuple[str, str, str]]]] = {}
     for col, h in enumerate(headers):
-        exam = parse_exam(h)
-        if not exam:
+        info = parse_column_key(h)
+        if not info:
             continue
+        set_key, title_label, exam_date = info
         items: list[tuple[str, str, str]] = []
         seen: set[str] = set()
         for row in rows[1:]:
@@ -237,25 +267,38 @@ def extract_grammar_columns(
                 continue
             seen.add(k)
             items.append((w, m, kana))
-        out[exam] = items
+        out[set_key] = (title_label, exam_date, items)
     return out
 
 
-def ensure_meta(set_id: str, exam: str, category: str) -> Path:
+def ensure_meta(
+    set_id: str,
+    exam_date: str,
+    category: str,
+    title_label: str,
+) -> Path:
     folder = SETS_DIR / set_id
     folder.mkdir(parents=True, exist_ok=True)
     meta_p = folder / "meta.json"
-    y, m = exam.split("-")
-    title = f"{y}年{int(m)}月真题{category}"
     sheet_name = "N2真题单词" if category == "单词" else "N2真题语法"
+    if title_label == "其他" or set_id.startswith("other-"):
+        title = f"其他{category}"
+        criteria = ["按表格「其他」列原样导入"]
+    elif "-" in exam_date and exam_date[:4].isdigit():
+        y, m = exam_date.split("-", 1)
+        title = f"{y}年{int(m)}月真题{category}"
+        criteria = ["按表格中该年该月一列原样导入"]
+    else:
+        title = f"{title_label}{category}"
+        criteria = [f"按表格「{title_label}」列原样导入"]
     meta = {
         "id": set_id,
         "title": title,
         "level": "N2",
         "category": category,
-        "examDate": exam,
+        "examDate": exam_date,
         "source": [f"表格分页「{sheet_name}」"],
-        "selectionCriteria": ["按表格中该年该月一列原样导入"],
+        "selectionCriteria": criteria,
         "entryCountNote": "表格当前已填写的条目；表格更新后可再导入",
     }
     if meta_p.exists():
@@ -266,11 +309,15 @@ def ensure_meta(set_id: str, exam: str, category: str) -> Path:
                 "id": set_id,
                 "level": "N2",
                 "category": category,
-                "examDate": exam,
+                "examDate": exam_date,
             }
         )
         if not old.get("title"):
             old["title"] = title
+        # always refresh title for 其他 so rename sticks
+        if set_id.startswith("other-"):
+            old["title"] = title
+            old["selectionCriteria"] = criteria
         meta = old
     meta_p.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     words_p = folder / "words.json"
@@ -289,11 +336,11 @@ def import_category(kind: str, dry_run: bool) -> list[str]:
     suffix = "words" if category == "单词" else "grammar"
     columns = extract_words_columns(rows) if kind == "words" else extract_grammar_columns(rows)
     logs: list[str] = []
-    for exam in sorted(columns.keys(), reverse=True):
-        set_id = f"{exam}-n2-{suffix}"
-        items = columns[exam]
+    for set_key in sorted(columns.keys(), reverse=True):
+        title_label, exam_date, items = columns[set_key]
+        set_id = f"{set_key}-n2-{suffix}"
         if not dry_run:
-            folder = ensure_meta(set_id, exam, category)
+            folder = ensure_meta(set_id, exam_date, category, title_label)
         else:
             folder = SETS_DIR / set_id
         words_p = folder / "words.json"
