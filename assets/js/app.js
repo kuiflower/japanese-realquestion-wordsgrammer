@@ -58,8 +58,24 @@ let swipeGesture = null;
 /** 再听一遍：双击间隔检测 */
 let lastReplayTapAt = 0;
 
+function decodeHashPart(part) {
+  if (!part) return "";
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 function normalizeCategory(cat) {
-  return cat === "语法" ? "语法" : "单词";
+  const key = decodeHashPart(String(cat || "")).trim().toLowerCase();
+  if (key === "语法" || key === "grammar") return "语法";
+  return "单词";
+}
+
+/** 路由里用英文片段，避免部分浏览器把 hash 里的中文编成 %XX 导致分类失效 */
+function categoryRouteSlug(cat) {
+  return normalizeCategory(cat) === "语法" ? "grammar" : "words";
 }
 
 function parseHash() {
@@ -71,11 +87,13 @@ function parseHash() {
     if (mode === "set") {
       return { name: "study", mode: "set", setId: parts[2] || "", category: "" };
     }
+    const category = normalizeCategory(parts[2] || homeExamTab || "单词");
+    homeExamTab = category;
     return {
       name: "study",
       mode,
       setId: "",
-      category: normalizeCategory(parts[2] || homeExamTab || "单词"),
+      category,
     };
   }
   return { name: "home" };
@@ -677,13 +695,15 @@ function settingsBackHash() {
   const from = route.from || "home";
   if (from === "home") return "#/";
   if (from.startsWith("study-all-")) {
-    return `#/study/all/${normalizeCategory(from.slice("study-all-".length))}`;
+    return `#/study/all/${categoryRouteSlug(from.slice("study-all-".length))}`;
   }
-  if (from === "study-all") return `#/study/all/${normalizeCategory(homeExamTab)}`;
+  if (from === "study-all") return `#/study/all/${categoryRouteSlug(homeExamTab)}`;
   if (from.startsWith("study-favorites-")) {
-    return `#/study/favorites/${normalizeCategory(from.slice("study-favorites-".length))}`;
+    return `#/study/favorites/${categoryRouteSlug(from.slice("study-favorites-".length))}`;
   }
-  if (from === "study-favorites") return `#/study/favorites/${normalizeCategory(homeExamTab)}`;
+  if (from === "study-favorites") {
+    return `#/study/favorites/${categoryRouteSlug(homeExamTab)}`;
+  }
   if (from.startsWith("study-set-")) return `#/study/set/${from.slice("study-set-".length)}`;
   return "#/";
 }
@@ -795,11 +815,11 @@ function renderHome() {
       </div>
       ${homeVoiceTipHtml()}
       <div class="hero-actions">
-        <button class="hero-card" data-go="#/study/favorites/${cat}">
+        <button class="hero-card" data-go="#/study/favorites/${categoryRouteSlug(cat)}">
           <div class="label">${favLabel}</div>
           <div class="meta">${favCount} ${unit}收藏</div>
         </button>
-        <button class="hero-card primary" data-go="#/study/all/${cat}">
+        <button class="hero-card primary" data-go="#/study/all/${categoryRouteSlug(cat)}">
           <div class="label">${allLabel}</div>
           <div class="meta">已抽取 ${total} 条</div>
         </button>
