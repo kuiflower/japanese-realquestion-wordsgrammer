@@ -10,6 +10,8 @@ export const defaultSettings = {
   playChinese: false,
   listLoop: true,
   dictation: true,
+  /** 题目词头：kanji=保留汉字（默认），kana=全部显示为假名 */
+  scriptMode: "kanji",
   sleepMinutes: 0,
   filterType: "全部",
   // iPhone 默认走系统日语默认（不指定 voice），才有机会用到网页列不出的 O-Ren/Otoya

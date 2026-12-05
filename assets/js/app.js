@@ -7,7 +7,7 @@ import {
   saveFavorites,
   saveProgress,
   saveSettings,
-} from "./storage.js?v=28";
+} from "./storage.js?v=46";
 import {
   findVoiceByFamily,
   getDefaultJaVoice,
@@ -29,7 +29,7 @@ import {
   voiceSettingsPathHint,
   voiceShortLabel,
   wait,
-} from "./tts.js?v=28";
+} from "./tts.js?v=46";
 
 
 const root = document.getElementById("app");
@@ -880,11 +880,24 @@ function renderStudy() {
   armStudyProgressTicker();
 }
 
+function displayHeadword(entry) {
+  const kana = String(entry.kana || "").trim();
+  const word = String(entry.word || "").trim();
+  if (settings.scriptMode === "kana") {
+    return { main: kana || word, showReading: false };
+  }
+  return {
+    main: word || kana,
+    showReading: Boolean(kana && kana !== word),
+    reading: kana,
+  };
+}
+
 function studyCardHtml(entry) {
   const fav = favorites.has(entry.id);
   const hasSource = entry.mondai !== "" && entry.mondai != null && entry.ban !== "" && entry.ban != null;
   const hasExplain = Boolean(entry.explain || entry.sourceJa || entry.sourceZh);
-  const showKana = entry.kana && entry.kana !== entry.word;
+  const head = displayHeadword(entry);
   return `
     <article class="card" id="studyCard">
       <button type="button" class="card-auto-btn ${study.auto ? "is-auto" : ""}" id="autoBtn">
@@ -899,8 +912,8 @@ function studyCardHtml(entry) {
             : ""
         }
       </div>
-      <div class="word-main">${entry.word}</div>
-      ${showKana ? `<div class="kana">${entry.kana}</div>` : ""}
+      <div class="word-main">${head.main}</div>
+      ${head.showReading ? `<div class="kana">${head.reading}</div>` : ""}
       ${
         entry.meaning
           ? `<div class="meaning ${
@@ -1305,6 +1318,19 @@ function renderSettings() {
               ],
               settings.dictation,
               (v) => v === "true" || v === true,
+            )}
+          </div>
+        </div>
+        <div class="setting-item">
+          <div class="head"><strong>题目文字</strong><span>词头显示假名或保留汉字</span></div>
+          <div class="option-row">
+            ${optionButtons(
+              "scriptMode",
+              [
+                { value: "kanji", label: "有汉字" },
+                { value: "kana", label: "全假名" },
+              ],
+              settings.scriptMode || "kanji",
             )}
           </div>
         </div>
